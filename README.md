@@ -2,7 +2,7 @@
 <html>
 <body>
 
-    # dynagain
+# dynagain
 
 Dynamic gain analysis for neuronal spike data.
 
