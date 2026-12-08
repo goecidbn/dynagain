@@ -78,6 +78,20 @@ plot_gain_with_ci(
 )
 ```
 
+CFS files recorded with CED Signal load the same way (no extra dependency):
+
+```python
+from dynagain.io import load_cfs
+
+# Channels are picked by their units (V/mV -> voltage, A/nA/pA -> current).
+data = load_cfs("recording.cfs")
+
+# If Signal was not calibrated for the amplifier, name the channels and give
+# the current-monitor gain in amperes per stored unit:
+data = load_cfs("recording.cfs", voltage_channel="Vm",
+                current_channel="Im", current_scale=2e-9)
+```
+
 Complete walkthrough notebooks are provided in
 [`notebooks/dynamic_gain_workflow_abf_single.ipynb`](notebooks/dynamic_gain_workflow_abf_single.ipynb) (single file) and
 [`notebooks/dynamic_gain_workflow_abf_multi.ipynb`](notebooks/dynamic_gain_workflow_abf_multi.ipynb) (multiple files).
@@ -94,7 +108,8 @@ Complete walkthrough notebooks are provided in
 | `vector_strength` | Vector strength analysis |
 | `ou_process` | Ornstein-Uhlenbeck process generation |
 | `geif_model` | Generalized EIF neuron model simulation |
-| `io` | ABF file loading (requires `pyabf`) |
+| `io` | ABF file loading (requires `pyabf`) and CFS (CED Signal) file loading |
+| `cfs` | Low-level CFS (CED Signal) file reader, numpy only |
 | `plotting` | Gain, phase, and summary visualizations |
 | `pipeline` | High-level orchestration functions |
 

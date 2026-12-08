@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+
+- **CFS I/O** (`io.load_cfs`, `cfs.read_cfs`): reader for CFS files written by
+  CED Signal, implemented in numpy without extra dependencies. `cfs.read_cfs`
+  returns all channels and file/data-section variables as stored (supports
+  sweeps longer than 65 535 points, interleaved and contiguous channel data);
+  `io.load_cfs` picks voltage and current channels by their units (or by
+  name/index) and converts them to SI units.
+  `load_traces_from_folder(..., extension=".cfs")` uses it.
+
 ### Fixed
 
 - **Bootstrap noise floor** (`bootstrap.bootstrap_sta_derived_gain`,

@@ -1,7 +1,7 @@
 dynagain.io
 ===========
 
-File I/O for ABF recordings.
+File I/O for ABF (Axon) and CFS (CED Signal) recordings.
 
 .. automodule:: dynagain.io
    :members:
