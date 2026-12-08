@@ -88,3 +88,7 @@ publication-ready figures — are available as Jupyter notebooks:
   <https://github.com/goecidbn/dynagain/blob/main/notebooks/dynamic_gain_workflow_abf_single.ipynb>`_
 - Multiple ABF files (multi-sweep averaging): `dynamic_gain_workflow_abf_multi.ipynb
   <https://github.com/goecidbn/dynagain/blob/main/notebooks/dynamic_gain_workflow_abf_multi.ipynb>`_
+- Single CED Signal ``.cfs`` file (inspecting channels and units, calibrated
+  and uncalibrated current monitors; runs on a simulated demo recording if no
+  file is given): `dynamic_gain_workflow_cfs_single.ipynb
+  <https://github.com/goecidbn/dynagain/blob/main/notebooks/dynamic_gain_workflow_cfs_single.ipynb>`_

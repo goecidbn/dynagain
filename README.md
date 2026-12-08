@@ -90,11 +90,17 @@ data = load_cfs("recording.cfs")
 # the current-monitor gain in amperes per stored unit:
 data = load_cfs("recording.cfs", voltage_channel="Vm",
                 current_channel="Im", current_scale=2e-9)
+
+# Keep only the stimulus period when the protocol timing is known
+# (seconds from the start of each sweep):
+data = load_cfs("recording.cfs", stimulus_window=(0.5, 10.5))
 ```
 
 Complete walkthrough notebooks are provided in
-[`notebooks/dynamic_gain_workflow_abf_single.ipynb`](notebooks/dynamic_gain_workflow_abf_single.ipynb) (single file) and
-[`notebooks/dynamic_gain_workflow_abf_multi.ipynb`](notebooks/dynamic_gain_workflow_abf_multi.ipynb) (multiple files).
+[`notebooks/dynamic_gain_workflow_abf_single.ipynb`](notebooks/dynamic_gain_workflow_abf_single.ipynb) (single file),
+[`notebooks/dynamic_gain_workflow_abf_multi.ipynb`](notebooks/dynamic_gain_workflow_abf_multi.ipynb) (multiple files) and
+[`notebooks/dynamic_gain_workflow_cfs_single.ipynb`](notebooks/dynamic_gain_workflow_cfs_single.ipynb)
+(single CED Signal `.cfs` file; runs on a simulated demo recording if no file is given).
 
 ## Modules
 

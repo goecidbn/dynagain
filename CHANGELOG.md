@@ -15,6 +15,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   `io.load_cfs` picks voltage and current channels by their units (or by
   name/index) and converts them to SI units.
   `load_traces_from_folder(..., extension=".cfs")` uses it.
+  - `io.sweeps_from_cfs` does the same on an already-read `cfs.read_cfs`
+    result, so a file inspected first is not read twice
+    (`load_cfs(path)` is `sweeps_from_cfs(read_cfs(path))`).
+  - The result includes the factors applied (`voltage_scale`,
+    `current_scale`: SI value = stored value × scale).
+  - A channel given explicitly is skipped when the other one is detected by
+    its units (an uncalibrated current monitor in "V" stored before the
+    voltage channel no longer becomes the voltage as well).
+  - `stimulus_window=(t0, t1)` crops every sweep to a known stimulus period
+    (returned as `stimulus_p1`/`stimulus_p2`, as in `load_abf`).
+  - A `UserWarning` flags voltages beyond ±0.3 V after scaling, e.g. an
+    uncalibrated x10 amplifier output stored in "V".
+- **CFS walkthrough notebook** (`notebooks/dynamic_gain_workflow_cfs_single.ipynb`):
+  inspects a Signal recording with `cfs.read_cfs`, loads it with
+  `io.load_cfs` (calibrated channels, or an uncalibrated current monitor
+  stored in V), checks units, sampling and ranges, and runs the full
+  pipeline. Without a recording it simulates a demo file (GEIF neuron, OU
+  current).
 
 ### Fixed
 

@@ -1,5 +1,6 @@
 """Tests for the CFS (CED Signal) reader: dynagain.cfs and dynagain.io.load_cfs."""
 
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -8,7 +9,7 @@ from cfs_writer import write_cfs
 
 import dynagain.io
 from dynagain.cfs import read_cfs
-from dynagain.io import load_cfs, load_traces_from_folder
+from dynagain.io import load_cfs, load_traces_from_folder, sweeps_from_cfs
 
 DEMO_FILE = Path(__file__).parent / "data" / "ced_demo.cfs"
 DT = 5e-5  # 20 kHz, typical for Signal recordings
@@ -57,7 +58,9 @@ class TestCEDDemoFile:
         # "Pa" is no current unit -> must be told which channel and scale to use.
         with pytest.raises(ValueError, match="current channel"):
             load_cfs(DEMO_FILE)
-        data = load_cfs(DEMO_FILE, current_channel="Blood Pressure", current_scale=1e-12)
+        # The ECG reaches 0.87 V: rightly flagged as no plausible membrane potential.
+        with pytest.warns(UserWarning, match="membrane potential"):
+            data = load_cfs(DEMO_FILE, current_channel="Blood Pressure", current_scale=1e-12)
         assert data["voltage_channel"] == 0 and data["current_channel"] == 1
         np.testing.assert_allclose(data["voltage"][1], 27.0336e-3, rtol=1e-6)
         np.testing.assert_allclose(data["current"][1], 13.5168e-12, rtol=1e-6)
@@ -143,16 +146,21 @@ class TestLoadCFS:
         np.testing.assert_array_equal(data["voltage"], data["sweeps"][0]["voltage"])
         assert data["channels"] == [{"name": "Vm", "y_units": "mV"},
                                     {"name": "Im", "y_units": "pA"}]
+        assert (data["voltage_scale"], data["current_scale"]) == (1e-3, 1e-12)
+        assert "stimulus_p1" not in data
 
     @pytest.mark.parametrize(
         "units, factors", [(["V", "nA"], [1.0, 1e-9]), (["µV", "A"], [1e-6, 1.0])]
     )
     def test_unit_prefixes(self, tmp_path, units, factors):
         path = tmp_path / "rec.cfs"
-        stored = write_cfs(path, _vi_sweeps(500), DT, ["Vm", "Im"], units)
+        # Membrane potentials of about -65 mV, written in the channel's unit
+        sweeps = [sw * [1e-3 / factors[0], 1.0] for sw in _vi_sweeps(500)]
+        stored = write_cfs(path, sweeps, DT, ["Vm", "Im"], units)
         data = load_cfs(path)
         np.testing.assert_allclose(data["voltage"], stored[0][:, 0] * factors[0], rtol=1e-12)
         np.testing.assert_allclose(data["current"], stored[0][:, 1] * factors[1], rtol=1e-12)
+        assert (data["voltage_scale"], data["current_scale"]) == tuple(factors)
 
     def test_channels_detected_by_units_not_order(self, tmp_path):
         path = tmp_path / "rec.cfs"
@@ -170,6 +178,58 @@ class TestLoadCFS:
         gain = 2e-9  # A per V at the current-monitor output
         data = load_cfs(path, current_channel="Imon", current_scale=gain)
         np.testing.assert_allclose(data["current"], stored[0][:, 1] * gain, rtol=1e-12)
+        assert (data["voltage_scale"], data["current_scale"]) == (1e-3, gain)
+
+    @pytest.mark.parametrize("spec", ["Imon", 0])
+    def test_named_current_channel_skipped_by_voltage_detection(self, tmp_path, spec):
+        # Uncalibrated current monitor in "V" stored before the voltage channel:
+        # naming only the current must not make channel 0 the voltage as well.
+        path = tmp_path / "rec.cfs"
+        sweeps = [sw[:, ::-1] for sw in _vi_sweeps(500)]
+        write_cfs(path, sweeps, DT, ["Imon", "Vm"], ["V", "mV"])
+        data = load_cfs(path, current_channel=spec, current_scale=1e-8)
+        assert (data["voltage_channel"], data["current_channel"]) == (1, 0)
+
+    def test_implausible_voltage_warns(self, tmp_path):
+        # Uncalibrated x10 membrane-potential output stored in plain "V"
+        path = tmp_path / "rec.cfs"
+        sweeps = [sw * [10e-3, 1.0] for sw in _vi_sweeps(500)]  # -0.65 V
+        write_cfs(path, sweeps, DT, ["10Vm", "Im"], ["V", "pA"])
+        with pytest.warns(UserWarning, match="voltage_scale=1/gain"):
+            data = load_cfs(path)
+        assert np.median(data["voltage"]) == pytest.approx(-0.65, abs=0.05)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            data = load_cfs(path, voltage_scale=0.1)
+        assert np.median(data["voltage"]) == pytest.approx(-0.065, abs=0.005)
+
+    def test_stimulus_window(self, tmp_path):
+        path = tmp_path / "rec.cfs"
+        stored = write_cfs(path, _vi_sweeps(2000, 2), DT, ["Vm", "Im"], ["mV", "pA"])
+        data = load_cfs(path, stimulus_window=(0.02, 0.07))  # samples 400-1399
+        assert (data["stimulus_p1"], data["stimulus_p2"]) == (400, 1400)
+        for sw, exp in zip(data["sweeps"], stored):
+            np.testing.assert_allclose(sw["voltage"], exp[400:1400, 0] * 1e-3, rtol=1e-12)
+            np.testing.assert_allclose(sw["current"], exp[400:1400, 1] * 1e-12, rtol=1e-12)
+        np.testing.assert_array_equal(data["current"], data["sweeps"][0]["current"])
+
+    @pytest.mark.parametrize("window", [(0.0, 0.2), (0.07, 0.02), (-0.01, 0.05)])
+    def test_stimulus_window_must_fit(self, tmp_path, window):
+        path = tmp_path / "rec.cfs"
+        write_cfs(path, _vi_sweeps(2000), DT, ["Vm", "Im"], ["mV", "pA"])  # 0.1 s
+        with pytest.raises(ValueError, match="stimulus_window"):
+            load_cfs(path, stimulus_window=window)
+
+    def test_sweeps_from_cfs_matches_load_cfs(self, tmp_path):
+        path = tmp_path / "rec.cfs"
+        write_cfs(path, _vi_sweeps(1000, 2), DT, ["Vm", "Imon"], ["mV", "V"])
+        kwargs = {"current_channel": "Imon", "current_scale": 1e-8, "stimulus_window": (0, 0.03)}
+        a = load_cfs(path, **kwargs)
+        b = sweeps_from_cfs(read_cfs(path), **kwargs)
+        assert a.keys() == b.keys()
+        for sa, sb in zip(a["sweeps"], b["sweeps"]):
+            np.testing.assert_array_equal(sa["voltage"], sb["voltage"])
+            np.testing.assert_array_equal(sa["current"], sb["current"])
 
     def test_explicit_channel_index(self, tmp_path):
         path = tmp_path / "rec.cfs"

@@ -6,6 +6,8 @@ CED Signal (via :mod:`dynagain.cfs`, pure numpy, no extra dependency).
 
 from __future__ import annotations
 
+import warnings
+from collections.abc import Container
 from pathlib import Path
 
 import numpy as np
@@ -277,9 +279,18 @@ def _si_factor(unit: str, base: str) -> float | None:
     return _SI_PREFIXES.get(unit[: -len(base)])
 
 
-def _resolve_cfs_channel(channels: list[dict], spec: int | str | None, base: str) -> int | None:
-    """Return the index of the channel given by *spec* (index or name), or the
-    first channel whose y units convert to *base* when *spec* is None."""
+#: A membrane potential stays within about ±0.2 V. A larger voltage after
+#: scaling points to an amplifier output with gain (e.g. x10) stored in plain
+#: "V" by an uncalibrated Signal setup, or to a mV/V mix-up.
+_CFS_MAX_PLAUSIBLE_VOLTAGE = 0.3
+
+
+def _resolve_cfs_channel(
+    channels: list[dict], spec: int | str | None, base: str, skip: Container[int] = ()
+) -> int | None:
+    """Return the index of the channel given by *spec* (index or name), or,
+    when *spec* is None, the first channel not in *skip* whose y units convert
+    to *base*."""
     if isinstance(spec, int):
         if not 0 <= spec < len(channels):
             raise ValueError(f"channel index {spec} out of range (file has {len(channels)})")
@@ -291,7 +302,9 @@ def _resolve_cfs_channel(channels: list[dict], spec: int | str | None, base: str
         names = [ch["name"] for ch in channels]
         raise ValueError(f"no channel named {spec!r}; channels are {names}")
     for i, ch in enumerate(channels):
-        if ch["kind"] != "matrix" and _si_factor(ch["y_units"], base) is not None:
+        if i in skip or ch["kind"] == "matrix":
+            continue
+        if _si_factor(ch["y_units"], base) is not None:
             return i
     return None
 
@@ -302,18 +315,25 @@ def load_cfs(
     current_channel: int | str | None = None,
     voltage_scale: float | None = None,
     current_scale: float | None = None,
+    stimulus_window: tuple[float, float] | None = None,
 ) -> dict:
     """Load a CFS file written by CED Signal and return voltage/current traces.
 
     Every data section (Signal "frame" / sweep) becomes one sweep. Channels
     are identified by their units unless given explicitly: the first channel
     in volts (V, mV, µV, ...) is the voltage, the first in amperes
-    (A, nA, pA, ...) is the current. Both are converted to SI units.
+    (A, nA, pA, ...) is the current. Channels given explicitly are not
+    considered by this detection. Both are converted to SI units.
 
     If Signal was not calibrated for the amplifier, a channel may carry the
     raw ADC unit (often ``"V"`` for the current monitor too). Then pass
     *current_channel* and *current_scale* (amperes per stored unit, i.e.
-    the amplifier's current-monitor gain) explicitly.
+    1 / the amplifier's current-monitor gain) explicitly.
+
+    This is ``sweeps_from_cfs(read_cfs(filepath), ...)``. If the file has
+    already been read with :func:`dynagain.cfs.read_cfs` (e.g. to inspect
+    it), pass that result to :func:`sweeps_from_cfs` instead of reading the
+    file again.
 
     Args:
         filepath: Path to the ``.cfs`` file.
@@ -323,6 +343,11 @@ def load_cfs(
             Default: derived from the channel units.
         current_scale: Factor converting the stored current values to
             amperes. Default: derived from the channel units.
+        stimulus_window: ``(t0, t1)`` in seconds: crop every sweep to
+            ``t0 <= t < t1``, counted from the first sample of the sweep
+            (the section's x offset is ignored). Use it to drop holding
+            periods before and after the stimulus when the protocol timing
+            is known. Default: keep the whole sweep.
 
     Returns:
         dict with the same core keys as :func:`load_abf`:
@@ -332,22 +357,83 @@ def load_cfs(
         - ``sampling_rate`` – in Hz.
         - ``n_sweeps`` – number of sweeps (data sections).
         - ``sweeps`` – list of dicts, each with ``voltage`` and ``current``.
+        - ``stimulus_p1``, ``stimulus_p2`` – sample range kept (present
+          only when *stimulus_window* is given).
 
         plus CFS metadata: ``channels`` (name and units of every channel),
         ``voltage_channel`` / ``current_channel`` (indices used),
-        ``comment``, ``date``, ``time``, ``file_variables`` and
-        ``section_variables`` (one list of variables per sweep).
+        ``voltage_scale`` / ``current_scale`` (factors applied: SI value =
+        stored value × scale), ``comment``, ``date``, ``time``,
+        ``file_variables`` and ``section_variables`` (one list of variables
+        per sweep).
 
     Raises:
         ValueError: If a channel cannot be identified, its units cannot be
-            converted to SI, or voltage and current are sampled differently.
+            converted to SI, voltage and current are sampled differently, or
+            *stimulus_window* does not fit into every sweep.
+
+    Warns:
+        UserWarning: If the voltage exceeds ±0.3 V after scaling, which no
+            membrane potential does (e.g. an uncalibrated x10 amplifier
+            output stored in "V": pass ``voltage_scale=0.1``).
     """
-    cfs = read_cfs(filepath)
+    return _sweeps_from_cfs(
+        read_cfs(filepath), voltage_channel, current_channel,
+        voltage_scale, current_scale, stimulus_window, stacklevel=3,
+    )
+
+
+def sweeps_from_cfs(
+    cfs: dict,
+    voltage_channel: int | str | None = None,
+    current_channel: int | str | None = None,
+    voltage_scale: float | None = None,
+    current_scale: float | None = None,
+    stimulus_window: tuple[float, float] | None = None,
+) -> dict:
+    """Pick voltage and current from an already-read CFS file, in SI units.
+
+    Does the work of :func:`load_cfs` on the result of
+    :func:`dynagain.cfs.read_cfs`, so that a file read for inspection is not
+    read and decoded a second time::
+
+        cfs = read_cfs("recording.cfs")   # look at channels, units, variables
+        data = sweeps_from_cfs(cfs, current_channel="Imon", current_scale=1e-8)
+
+    Arguments, return value, errors and warnings are those of
+    :func:`load_cfs`.
+    """
+    return _sweeps_from_cfs(
+        cfs, voltage_channel, current_channel,
+        voltage_scale, current_scale, stimulus_window, stacklevel=3,
+    )
+
+
+def _sweeps_from_cfs(
+    cfs: dict,
+    voltage_channel: int | str | None,
+    current_channel: int | str | None,
+    voltage_scale: float | None,
+    current_scale: float | None,
+    stimulus_window: tuple[float, float] | None,
+    stacklevel: int,
+) -> dict:
+    """Implementation of :func:`sweeps_from_cfs`; *stacklevel* points the
+    voltage warning at the caller of the public function."""
     channels = cfs["channels"]
     listing = ", ".join(f"{i}: {c['name']!r} [{c['y_units']}]" for i, c in enumerate(channels))
 
-    v_idx = _resolve_cfs_channel(channels, voltage_channel, "V")
-    i_idx = _resolve_cfs_channel(channels, current_channel, "A")
+    # Explicitly given channels first, so that unit detection skips them: an
+    # uncalibrated current monitor stored in "V" must not also become the voltage.
+    v_idx = i_idx = None
+    if voltage_channel is not None:
+        v_idx = _resolve_cfs_channel(channels, voltage_channel, "V")
+    if current_channel is not None:
+        i_idx = _resolve_cfs_channel(channels, current_channel, "A")
+    if v_idx is None:
+        v_idx = _resolve_cfs_channel(channels, None, "V", skip={i_idx})
+    if i_idx is None:
+        i_idx = _resolve_cfs_channel(channels, None, "A", skip={v_idx})
     if v_idx is None or i_idx is None:
         missing = "voltage" if v_idx is None else "current"
         raise ValueError(
@@ -402,16 +488,45 @@ def load_cfs(
         )
 
     if dt is None or dt <= 0:
-        raise ValueError(f"{filepath}: no data sections or invalid sampling interval")
+        raise ValueError("CFS data has no data sections or an invalid sampling interval")
+
+    crop: dict = {}
+    if stimulus_window is not None:
+        t0, t1 = stimulus_window
+        p1, p2 = int(round(t0 / dt)), int(round(t1 / dt))
+        shortest = min(len(sw["voltage"]) for sw in sweeps)
+        if not 0 <= p1 < p2 <= shortest:
+            raise ValueError(
+                f"stimulus_window={stimulus_window!r} must satisfy 0 <= t0 < t1 <= "
+                f"{shortest * dt:g} s (length of the shortest sweep)"
+            )
+        for sw in sweeps:
+            sw["voltage"] = sw["voltage"][p1:p2]
+            sw["current"] = sw["current"][p1:p2]
+        crop = {"stimulus_p1": p1, "stimulus_p2": p2}
+
+    v_max = max(float(np.max(np.abs(sw["voltage"]))) for sw in sweeps)
+    if v_max > _CFS_MAX_PLAUSIBLE_VOLTAGE:
+        ch = channels[v_idx]
+        warnings.warn(
+            f"Voltage channel {v_idx} {ch['name']!r} [{ch['y_units']}] reaches {v_max:.3g} V "
+            f"after scaling by {v_scale:g}, but a membrane potential stays within about "
+            "±0.2 V. If this is an amplifier output with gain (e.g. x10), pass "
+            "voltage_scale=1/gain.",
+            stacklevel=stacklevel,
+        )
 
     result: dict = {
         "dt": dt,
         "sampling_rate": 1.0 / dt,
         "n_sweeps": len(sweeps),
         "sweeps": sweeps,
+        **crop,
         "channels": [{"name": c["name"], "y_units": c["y_units"]} for c in channels],
         "voltage_channel": v_idx,
         "current_channel": i_idx,
+        "voltage_scale": v_scale,
+        "current_scale": i_scale,
         "comment": cfs["comment"],
         "date": cfs["date"],
         "time": cfs["time"],
