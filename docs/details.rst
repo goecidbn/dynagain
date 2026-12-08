@@ -322,8 +322,8 @@ from :func:`~dynagain.gain.compute_gain`.
 Autocorrelation DC component
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Igor's ``Correlate/NODC`` command, despite its name, empirically produces
-an autocorrelation that excludes the DC (mean-squared) component.
+Igor's ``Correlate/NODC`` ("no DC") removes the mean from the waves before
+correlating, so the autocorrelation excludes the DC (mean-squared) component.
 ``dynagain`` reproduces this by **subtracting the mean** from the current
 trace before calling :func:`scipy.signal.correlate`.  Without this step
 the autocorrelation carries a constant offset of :math:`\mu^2` (the squared

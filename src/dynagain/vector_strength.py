@@ -52,6 +52,21 @@ def compute_spike_phases(
     if freq == 0:
         return np.full_like(spike_times, np.nan), 0.0, 0.0
 
+    # Without a sine (e.g. a flat DC current) everything above min_freq is
+    # FFT round-off, and whether a round-off spike passes the surround test
+    # below depends on where the FFT backend puts its rounding error (this
+    # changed between SciPy 1.15 and 1.18).  No |bin| can exceed sum(|x|),
+    # and FFT round-off is of order eps * log2(n) times that bound, so a
+    # peak at that level is no sine.  Real sines are many orders of
+    # magnitude above it, so their results are unaffected.
+    roundoff = (
+        np.finfo(ft.dtype).eps
+        * np.log2(max(n_even, 2))
+        * np.sum(np.abs(current[:n_even]))
+    )
+    if ft[peak_idx] <= roundoff:
+        return np.full_like(spike_times, np.nan), 0.0, 0.0
+
     # Validate: check if peak stands out from surroundings
     n_ft = len(ft)
     surround_lo = max(0, peak_idx - 6)

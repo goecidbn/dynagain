@@ -4,6 +4,29 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Fixed
+
+- **Bootstrap noise floor** (`bootstrap.bootstrap_sta_derived_gain`,
+  `pipeline.compute_gain_with_bootstrap`): no longer raises
+  `ValueError: high - low < 0` when the spikes span less than 2 s. The
+  cyclic shift `range/2 + enoise(range/2 - 1)` now uses `|range/2 - 1|`
+  as the half-width, as Igor's `enoise` does. NumPy (all supported
+  versions) rejects `uniform(low, high)` with `high < low`. Results for
+  spans of 2 s or more are bit-identical to before.
+- **Sine detection** (`vector_strength.compute_spike_phases`): a current
+  with no sine (e.g. a flat DC trace) could report an FFT round-off spike
+  as the sine frequency (40 Hz with SciPy 1.18). A peak at the FFT
+  round-off level is now treated as "no sine" (NaN phases, frequency 0).
+  Results for currents that contain a real sine are unchanged.
+- **Autocorrelation docs and test** (`autocorrelation.compute_ac`): the
+  docstring wrongly said the AC is computed *without* DC removal. Igor's
+  `Correlate/NODC` removes the mean, and so does the code, which was
+  validated against Igor. The docstring, the `docs/details.rst` note and
+  the test, which expected `c**2` for a constant signal, now say this. The
+  computed values are unchanged.
+
 ## [0.1.0] - 2026-03-20
 
 Initial release. Complete Python port of the

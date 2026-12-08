@@ -182,8 +182,14 @@ def _single_bootstrap_round(
         if do_noise_floor:
             # Match Igor: range = latestST - earliestST
             # shift = range/2 + enoise(range/2 - 1, 2) => uniform(1, range-1)
+            # Igor's enoise(a) is uniform on [-|a|, |a|] for either sign of
+            # a, but NumPy's uniform(low, high) raises when high < low.  The
+            # half-width is negative when the spikes span less than 2 s, so
+            # take its absolute value.  For spans >= 2 s this is the same
+            # call as before, so seeded results are unchanged.
             span = latest_st - earliest_st
-            shift = span / 2.0 + rng.uniform(-(span / 2.0 - 1.0), span / 2.0 - 1.0)
+            half_width = abs(span / 2.0 - 1.0)
+            shift = span / 2.0 + rng.uniform(-half_width, half_width)
             resampled_st = cyclic_shift(
                 resampled_st, shift, earliest_st, latest_st
             )
