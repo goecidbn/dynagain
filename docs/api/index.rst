@@ -15,5 +15,6 @@ API Reference
    ou_process
    geif_model
    io
+   cfs
    plotting
    types

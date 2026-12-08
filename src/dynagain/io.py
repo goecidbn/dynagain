@@ -1,6 +1,7 @@
 """Data I/O for loading electrophysiology recordings.
 
-Supports ABF files via pyabf (optional dependency).
+Supports ABF files via pyabf (optional dependency) and CFS files written by
+CED Signal (via :mod:`dynagain.cfs`, pure numpy, no extra dependency).
 """
 
 from __future__ import annotations
@@ -8,6 +9,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+
+from dynagain.cfs import read_cfs
 
 
 def _read_epochs(abf) -> list[dict]:
@@ -225,25 +228,196 @@ def load_traces_from_folder(
     extension: str = ".abf",
     recursive: bool = True,
 ) -> list[dict]:
-    """Load all ABF files from a folder hierarchy.
+    """Load all ABF or CFS files from a folder hierarchy.
 
     Args:
         folder: Root folder to search.
-        extension: File extension to match.
+        extension: File extension to match. ``".cfs"`` loads files with
+            :func:`load_cfs` (default channel detection), anything else
+            with :func:`load_abf`.
         recursive: Whether to search subfolders.
 
     Returns:
-        List of dicts, each the result of load_abf for one file.
+        List of dicts, each the result of :func:`load_abf` or
+        :func:`load_cfs` for one file.
     """
     folder = Path(folder)
     pattern = f"**/*{extension}" if recursive else f"*{extension}"
     files = sorted(folder.glob(pattern))
+    loader = load_cfs if extension.lower() == ".cfs" else load_abf
 
     results = []
     for f in files:
         try:
-            results.append(load_abf(f))
+            results.append(loader(f))
         except Exception as e:
             print(f"Warning: Could not load {f}: {e}")
 
     return results
+
+
+# ---------------------------------------------------------------------------
+# CFS files (CED Signal): format reading lives in dynagain.cfs
+# ---------------------------------------------------------------------------
+
+_SI_PREFIXES = {
+    "": 1.0, "k": 1e3, "m": 1e-3, "u": 1e-6, "µ": 1e-6, "μ": 1e-6,
+    "n": 1e-9, "p": 1e-12, "f": 1e-15,
+}
+
+
+def _si_factor(unit: str, base: str) -> float | None:
+    """Return the factor converting *unit* to the SI unit *base*, or None.
+
+    ``_si_factor("mV", "V") == 1e-3``; ``_si_factor("pA", "V") is None``.
+    """
+    unit = unit.strip()
+    if not unit.endswith(base):
+        return None
+    return _SI_PREFIXES.get(unit[: -len(base)])
+
+
+def _resolve_cfs_channel(channels: list[dict], spec: int | str | None, base: str) -> int | None:
+    """Return the index of the channel given by *spec* (index or name), or the
+    first channel whose y units convert to *base* when *spec* is None."""
+    if isinstance(spec, int):
+        if not 0 <= spec < len(channels):
+            raise ValueError(f"channel index {spec} out of range (file has {len(channels)})")
+        return spec
+    if isinstance(spec, str):
+        for i, ch in enumerate(channels):
+            if ch["name"] == spec:
+                return i
+        names = [ch["name"] for ch in channels]
+        raise ValueError(f"no channel named {spec!r}; channels are {names}")
+    for i, ch in enumerate(channels):
+        if ch["kind"] != "matrix" and _si_factor(ch["y_units"], base) is not None:
+            return i
+    return None
+
+
+def load_cfs(
+    filepath: str | Path,
+    voltage_channel: int | str | None = None,
+    current_channel: int | str | None = None,
+    voltage_scale: float | None = None,
+    current_scale: float | None = None,
+) -> dict:
+    """Load a CFS file written by CED Signal and return voltage/current traces.
+
+    Every data section (Signal "frame" / sweep) becomes one sweep. Channels
+    are identified by their units unless given explicitly: the first channel
+    in volts (V, mV, µV, ...) is the voltage, the first in amperes
+    (A, nA, pA, ...) is the current. Both are converted to SI units.
+
+    If Signal was not calibrated for the amplifier, a channel may carry the
+    raw ADC unit (often ``"V"`` for the current monitor too). Then pass
+    *current_channel* and *current_scale* (amperes per stored unit, i.e.
+    the amplifier's current-monitor gain) explicitly.
+
+    Args:
+        filepath: Path to the ``.cfs`` file.
+        voltage_channel: Index or name of the voltage channel.
+        current_channel: Index or name of the current channel.
+        voltage_scale: Factor converting the stored voltage values to volts.
+            Default: derived from the channel units.
+        current_scale: Factor converting the stored current values to
+            amperes. Default: derived from the channel units.
+
+    Returns:
+        dict with the same core keys as :func:`load_abf`:
+
+        - ``voltage``, ``current`` – first sweep (convenience aliases).
+        - ``dt`` – sampling interval in seconds.
+        - ``sampling_rate`` – in Hz.
+        - ``n_sweeps`` – number of sweeps (data sections).
+        - ``sweeps`` – list of dicts, each with ``voltage`` and ``current``.
+
+        plus CFS metadata: ``channels`` (name and units of every channel),
+        ``voltage_channel`` / ``current_channel`` (indices used),
+        ``comment``, ``date``, ``time``, ``file_variables`` and
+        ``section_variables`` (one list of variables per sweep).
+
+    Raises:
+        ValueError: If a channel cannot be identified, its units cannot be
+            converted to SI, or voltage and current are sampled differently.
+    """
+    cfs = read_cfs(filepath)
+    channels = cfs["channels"]
+    listing = ", ".join(f"{i}: {c['name']!r} [{c['y_units']}]" for i, c in enumerate(channels))
+
+    v_idx = _resolve_cfs_channel(channels, voltage_channel, "V")
+    i_idx = _resolve_cfs_channel(channels, current_channel, "A")
+    if v_idx is None or i_idx is None:
+        missing = "voltage" if v_idx is None else "current"
+        raise ValueError(
+            f"Could not identify the {missing} channel from the units ({listing}). "
+            f"Pass {missing}_channel (and {missing}_scale if the units are not SI)."
+        )
+    if v_idx == i_idx:
+        raise ValueError(f"voltage and current channel are the same ({v_idx}): {listing}")
+
+    def scale_for(idx: int, given: float | None, base: str, what: str) -> float:
+        if given is not None:
+            return float(given)
+        factor = _si_factor(channels[idx]["y_units"], base)
+        if factor is None:
+            raise ValueError(
+                f"Units {channels[idx]['y_units']!r} of {what} channel {idx} cannot be "
+                f"converted to {base}; pass {what}_scale."
+            )
+        return factor
+
+    v_scale = scale_for(v_idx, voltage_scale, "V", "voltage")
+    i_scale = scale_for(i_idx, current_scale, "A", "current")
+
+    def dt_of(sec: dict, idx: int) -> float:
+        x_units = channels[idx]["x_units"] or "s"
+        factor = _si_factor(x_units, "s")
+        if factor is None:
+            raise ValueError(f"x units {x_units!r} of channel {idx} are not a time unit")
+        return sec["channels"][idx]["x_increment"] * factor
+
+    sweeps = []
+    dt = None
+    for n, sec in enumerate(cfs["sections"]):
+        v_dt, i_dt = dt_of(sec, v_idx), dt_of(sec, i_idx)
+        if not np.isclose(v_dt, i_dt, rtol=1e-6, atol=0):
+            raise ValueError(
+                f"Section {n}: voltage (dt={v_dt:g} s) and current (dt={i_dt:g} s) "
+                "are sampled at different rates"
+            )
+        if dt is None:
+            dt = v_dt
+        elif not np.isclose(dt, v_dt, rtol=1e-6, atol=0):
+            raise ValueError(f"Section {n}: sampling interval {v_dt:g} s differs from {dt:g} s")
+        for idx in (v_idx, i_idx):
+            if sec["channels"][idx]["data"] is None:
+                raise ValueError(f"Section {n}: channel {idx} contains no readable waveform data")
+        sweeps.append(
+            {
+                "voltage": sec["channels"][v_idx]["data"] * v_scale,
+                "current": sec["channels"][i_idx]["data"] * i_scale,
+            }
+        )
+
+    if dt is None or dt <= 0:
+        raise ValueError(f"{filepath}: no data sections or invalid sampling interval")
+
+    result: dict = {
+        "dt": dt,
+        "sampling_rate": 1.0 / dt,
+        "n_sweeps": len(sweeps),
+        "sweeps": sweeps,
+        "channels": [{"name": c["name"], "y_units": c["y_units"]} for c in channels],
+        "voltage_channel": v_idx,
+        "current_channel": i_idx,
+        "comment": cfs["comment"],
+        "date": cfs["date"],
+        "time": cfs["time"],
+        "file_variables": cfs["file_variables"],
+        "section_variables": [sec["variables"] for sec in cfs["sections"]],
+        "voltage": sweeps[0]["voltage"],
+        "current": sweeps[0]["current"],
+    }
+    return result
