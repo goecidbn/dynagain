@@ -114,6 +114,25 @@ class TestComputeSpikePhases:
         assert amp == 0.0
         assert np.all(np.isnan(phases))
 
+    @pytest.mark.parametrize("n", [8192, 10_000, 12_000, 20_001, 30_000])
+    @pytest.mark.parametrize("level", [5.0, -2.5e-10, 0.0])
+    def test_flat_current_any_length_and_level(self, n, level):
+        """FFT round-off of a flat current must never be taken for a sine.
+
+        Where the round-off lands depends on the FFT backend and on n, so
+        check several lengths and offsets (including amperes-scale values
+        and an all-zero trace).
+        """
+        dt = 1e-4
+        current = np.full(n, level)
+        spike_times = np.array([0.1, 0.3, 0.5])
+
+        phases, freq, amp = compute_spike_phases(spike_times, current, dt)
+
+        assert freq == 0.0
+        assert amp == 0.0
+        assert np.all(np.isnan(phases))
+
     def test_detected_frequency_matches_input(self):
         """The detected frequency should match the dominant input frequency."""
         for freq in [2.0, 15.0, 50.0]:

@@ -25,8 +25,10 @@ def compute_ac(
 ) -> ACResult:
     """Compute the autocorrelation of *current*, cropped to the STA extent.
 
-    The autocorrelation is computed **without** DC removal, matching Igor's
-    ``Correlate/NODC`` behaviour, and normalised by the number of samples.
+    The mean of *current* is removed before correlating, matching Igor's
+    ``Correlate/NODC`` ("no DC"), and the result is normalised by the number
+    of samples.  The zero-lag value is therefore the (population) variance
+    of *current*, and a constant offset in *current* does not change the AC.
 
     Args:
         current: The analogue input (current) trace sampled at interval *dt*.
@@ -41,19 +43,19 @@ def compute_ac(
     Note:
         Maps to Igor ``GetACWORKER`` (lines 1004-1040).
 
-        Igor's ``Correlate/NODC`` produces a full (``2*N-1``) correlation without
-        subtracting the mean.  The zero-lag is at index ``N-1``.  After dividing
+        Igor's ``Correlate/NODC`` subtracts the mean and produces a full
+        (``2*N-1``) correlation.  The zero-lag is at index ``N-1``.  After dividing
         by *N* and cropping to the STA window we obtain a normalised AC that can
         be averaged across trials.
     """
     n = len(current)
 
     # Full autocorrelation with DC removal.
-    # Igor uses ``Correlate/NODC`` (line 1021), where ``/NODC`` is
-    # documented as: "Do not subtract the mean before correlating."
-    # However, Igor's FFT-based Correlate internally zeroes the DC bin,
-    # effectively removing the mean.  Subtracting the mean here reproduces
-    # Igor's result to within float64 rounding (relative error < 1e-7).
+    # Igor uses ``Correlate/NODC`` (GetACWORKER), and ``/NODC`` is documented
+    # as removing the mean from the waves before correlating (the result is
+    # the un-normalised autocovariance).  Subtracting the mean here
+    # reproduces Igor's result to within float64 rounding (relative error
+    # < 1e-7).
     current_zero_mean = current - np.mean(current)
     full_ac = scipy.signal.correlate(current_zero_mean, current_zero_mean, mode="full", method="fft")  # length 2*N-1
     full_ac = full_ac / n  # normalise by number of points

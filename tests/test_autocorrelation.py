@@ -80,11 +80,12 @@ class TestComputeAc:
         ac_res = compute_ac(current, sta_res, dt)
         np.testing.assert_array_equal(ac_res.t_axis, sta_res.t_axis)
 
-    def test_constant_signal_no_dc_removal(self):
-        """With /NODC, a constant signal should have AC = constant^2.
+    def test_constant_signal_dc_removed(self):
+        """Igor's Correlate/NODC removes the mean, so a constant gives AC = 0.
 
-        Since we do NOT subtract the mean before correlating, a constant
-        signal c gives AC(tau) = c^2 for all lags.
+        ``/NODC`` means "no DC": the mean is subtracted before correlating
+        (the result is the autocovariance), so a constant signal c has
+        AC(tau) = 0 at every lag, not c^2.
         """
         dt = 1e-4
         n = 50_000
@@ -93,16 +94,22 @@ class TestComputeAc:
         sta_res = _make_sta_result(p_range=101, dt=dt)
         ac_res = compute_ac(current, sta_res, dt)
 
-        # With /NODC (no DC removal), a constant c gives AC(0) = c^2.
-        # At non-zero lags the full correlate has fewer overlapping samples,
-        # but after dividing by N the value is c^2 * (N - |lag|) / N.
-        # The centre value should be exactly c^2.
-        center = len(ac_res.ac) // 2
-        assert ac_res.ac[center] == pytest.approx(c**2, rel=1e-6)
-        # Near-center values are very close to c^2 (lag << N)
-        np.testing.assert_allclose(
-            ac_res.ac[center - 10 : center + 11], c**2, rtol=1e-2
-        )
+        np.testing.assert_allclose(ac_res.ac, 0.0, atol=1e-12)
+
+    def test_dc_offset_does_not_change_ac(self):
+        """Adding a constant offset to the current must leave the AC unchanged."""
+        dt = 1e-4
+        n = 50_000
+        noise = np.random.default_rng(7).standard_normal(n)
+        sta_res = _make_sta_result(p_range=101, dt=dt)
+
+        ac_plain = compute_ac(noise, sta_res, dt).ac
+        ac_offset = compute_ac(noise + 3.0, sta_res, dt).ac
+
+        np.testing.assert_allclose(ac_offset, ac_plain, rtol=1e-9, atol=1e-12)
+        # Zero lag equals the population variance (autocovariance at lag 0).
+        center = len(ac_offset) // 2
+        assert ac_offset[center] == pytest.approx(np.var(noise, ddof=0), rel=1e-9)
 
     def test_variance_and_duration_metadata(self):
         """Metadata should correctly report variance and duration."""
