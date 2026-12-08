@@ -47,3 +47,6 @@ Thumbs.db
 
 # Claude
 .claude/
+
+# Notebook demo data (simulated .cfs recordings and exported results)
+notebooks/demo_data/

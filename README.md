@@ -93,8 +93,10 @@ data = load_cfs("recording.cfs", voltage_channel="Vm",
 ```
 
 Complete walkthrough notebooks are provided in
-[`notebooks/dynamic_gain_workflow_abf_single.ipynb`](notebooks/dynamic_gain_workflow_abf_single.ipynb) (single file) and
-[`notebooks/dynamic_gain_workflow_abf_multi.ipynb`](notebooks/dynamic_gain_workflow_abf_multi.ipynb) (multiple files).
+[`notebooks/dynamic_gain_workflow_abf_single.ipynb`](notebooks/dynamic_gain_workflow_abf_single.ipynb) (single file),
+[`notebooks/dynamic_gain_workflow_abf_multi.ipynb`](notebooks/dynamic_gain_workflow_abf_multi.ipynb) (multiple files) and
+[`notebooks/dynamic_gain_workflow_cfs_single.ipynb`](notebooks/dynamic_gain_workflow_cfs_single.ipynb)
+(single CED Signal `.cfs` file; runs on a simulated demo recording if no file is given).
 
 ## Modules
 

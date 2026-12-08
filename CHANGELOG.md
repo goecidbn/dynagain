@@ -15,6 +15,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   `io.load_cfs` picks voltage and current channels by their units (or by
   name/index) and converts them to SI units.
   `load_traces_from_folder(..., extension=".cfs")` uses it.
+- **CFS walkthrough notebook** (`notebooks/dynamic_gain_workflow_cfs_single.ipynb`):
+  inspects a Signal recording with `cfs.read_cfs`, loads it with
+  `io.load_cfs` (calibrated channels, or an uncalibrated current monitor
+  stored in V), checks units, sampling and ranges, and runs the full
+  pipeline. Without a recording it simulates a demo file (GEIF neuron, OU
+  current).
 
 ### Fixed
 
