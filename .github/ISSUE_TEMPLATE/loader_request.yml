@@ -1,0 +1,53 @@
+name: Loader request
+description: Ask for support of a recording file format that dynagain cannot read yet.
+title: "Loader request: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        dynagain currently reads Axon `.abf` files and CED Signal `.cfs` files.
+        Tell us about your format and we will look into adding a loader.
+  - type: input
+    id: format
+    attributes:
+      label: File format
+      description: Name and file extension of the format.
+      placeholder: "e.g. HEKA PatchMaster .dat"
+    validations:
+      required: true
+  - type: input
+    id: software
+    attributes:
+      label: Acquisition software and version
+      placeholder: "e.g. PatchMaster v2x90"
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Amplifier / digitizer
+      placeholder: "e.g. EPC 10 USB"
+  - type: textarea
+    id: recording
+    attributes:
+      label: Recording layout
+      description: >
+        Which channels hold membrane voltage and injected current, their units,
+        sampling rate, and how sweeps or episodes are organised.
+  - type: dropdown
+    id: example
+    attributes:
+      label: Can you share an example file?
+      description: A short recording is the fastest way to a working, tested loader.
+      options:
+        - "Yes, I can attach or send one"
+        - "Not publicly, but privately"
+        - "No"
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Existing readers or documentation for the format, links, special cases.
