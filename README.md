@@ -42,7 +42,7 @@ pip install dynagain
 With ABF file support:
 
 ```bash
-pip install dynagain[io]
+pip install "dynagain[io]"
 ```
 
 For development:
@@ -97,9 +97,9 @@ data = load_cfs("recording.cfs", stimulus_window=(0.5, 10.5))
 ```
 
 Complete walkthrough notebooks are provided in
-[`notebooks/dynamic_gain_workflow_abf_single.ipynb`](notebooks/dynamic_gain_workflow_abf_single.ipynb) (single file),
-[`notebooks/dynamic_gain_workflow_abf_multi.ipynb`](notebooks/dynamic_gain_workflow_abf_multi.ipynb) (multiple files) and
-[`notebooks/dynamic_gain_workflow_cfs_single.ipynb`](notebooks/dynamic_gain_workflow_cfs_single.ipynb)
+[`notebooks/dynamic_gain_workflow_abf_single.ipynb`](https://github.com/goecidbn/dynagain/blob/main/notebooks/dynamic_gain_workflow_abf_single.ipynb) (single file),
+[`notebooks/dynamic_gain_workflow_abf_multi.ipynb`](https://github.com/goecidbn/dynagain/blob/main/notebooks/dynamic_gain_workflow_abf_multi.ipynb) (multiple files) and
+[`notebooks/dynamic_gain_workflow_cfs_single.ipynb`](https://github.com/goecidbn/dynagain/blob/main/notebooks/dynamic_gain_workflow_cfs_single.ipynb)
 (single CED Signal `.cfs` file; runs on a simulated demo recording if no file is given).
 
 ### Missing a loader for your data?
@@ -163,7 +163,7 @@ pytest
 
 ## License
 
-AGPL-3.0 &mdash; see [LICENSE](LICENSE).
+AGPL-3.0 &mdash; see [LICENSE](https://github.com/goecidbn/dynagain/blob/main/LICENSE).
 
 ## Acknowledgements
 

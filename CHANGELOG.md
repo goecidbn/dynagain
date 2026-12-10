@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-09
+
+First version published on PyPI (`pip install dynagain`).
+
 ### Added
 
 - **CFS I/O** (`io.load_cfs`, `cfs.read_cfs`): reader for CFS files written by
@@ -37,6 +41,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   for asking about file formats dynagain cannot read yet. The README and the
   documentation landing page point to it and to the Neurophysics Laboratory
   as contact.
+- **Release workflow** (`.github/workflows/release.yml`): builds and checks
+  the package and uploads it to PyPI via trusted publishing when a GitHub
+  release is published; a manual run uploads to TestPyPI instead.
+
+### Changed
+
+- **Packaging**: the build now requires setuptools >= 77 (needed for the
+  SPDX `license` string). The source distribution also ships the changelog
+  and the test helpers and data, so its test suite runs. README links point
+  to GitHub, so they also work on the PyPI page.
 
 ### Fixed
 

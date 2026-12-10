@@ -1,0 +1,4 @@
+include CHANGELOG.md
+recursive-include tests *.py
+include tests/data/README.md tests/data/ced_demo.cfs
+global-exclude *.py[cod] __pycache__
