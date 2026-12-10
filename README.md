@@ -102,6 +102,15 @@ Complete walkthrough notebooks are provided in
 [`notebooks/dynamic_gain_workflow_cfs_single.ipynb`](notebooks/dynamic_gain_workflow_cfs_single.ipynb)
 (single CED Signal `.cfs` file; runs on a simulated demo recording if no file is given).
 
+### Missing a loader for your data?
+
+dynagain currently reads Axon `.abf` and CED Signal `.cfs` files. If your
+recordings come in a format that is not supported yet, we are happy to add a
+loader: [open a loader request](https://github.com/goecidbn/dynagain/issues/new?template=loader_request.yml)
+on GitHub or get in touch via the
+[Neurophysics Laboratory](https://www.uni-goettingen.de/en/653379.html) at the
+University of Göttingen. A short example recording helps a lot.
+
 ## Modules
 
 | Module | Description |

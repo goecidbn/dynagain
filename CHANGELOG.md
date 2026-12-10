@@ -33,6 +33,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   stored in V), checks units, sampling and ranges, and runs the full
   pipeline. Without a recording it simulates a demo file (GEIF neuron, OU
   current).
+- **Loader requests**: a GitHub issue form (`.github/ISSUE_TEMPLATE/loader_request.yml`)
+  for asking about file formats dynagain cannot read yet. The README and the
+  documentation landing page point to it and to the Neurophysics Laboratory
+  as contact.
 
 ### Fixed
 

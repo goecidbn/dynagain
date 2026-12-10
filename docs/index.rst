@@ -41,7 +41,19 @@ codebase.
       :link: getting_started
       :link-type: doc
 
-      End-to-end examples for single and multi-file ABF workflows.
+      End-to-end examples for single and multi-file ABF workflows and for
+      CED Signal ``.cfs`` files.
+
+.. admonition:: Missing a loader for your data?
+   :class: tip
+
+   ``dynagain`` currently reads Axon ``.abf`` and CED Signal ``.cfs`` files.
+   If your recordings come in a format that is not supported yet, we are happy
+   to add a loader:
+   `open a loader request <https://github.com/goecidbn/dynagain/issues/new?template=loader_request.yml>`_
+   on GitHub or get in touch via the
+   `Neurophysics Laboratory <https://www.uni-goettingen.de/en/653379.html>`_
+   at the University of Göttingen.  A short example recording helps a lot.
 
 .. toctree::
    :maxdepth: 2
