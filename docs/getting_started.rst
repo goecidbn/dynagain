@@ -4,17 +4,19 @@ Getting Started
 Installation
 ------------
 
-Install from source::
+Install from PyPI::
 
-    pip install -e .
+    pip install dynagain
 
-To include ABF file loading support::
+To include ABF file loading support (CFS files need no extra dependency)::
 
-    pip install -e ".[io]"
+    pip install "dynagain[io]"
 
-To install documentation build dependencies::
+For development, install from a clone of the
+`repository <https://github.com/goecidbn/dynagain>`_ in editable mode, with
+the test and documentation dependencies::
 
-    pip install -e ".[docs]"
+    pip install -e ".[dev,docs,io]"
 
 Quick Start
 -----------
