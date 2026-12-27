@@ -262,3 +262,8 @@ class PipelineResult:
     bootstrap: BootstrapResult | None = None
     #: Bootstrap noise floor estimate, or None.
     noise_floor: BootstrapResult | None = None
+    #: Spike times of each trial (seconds from the start of that trial), one
+    #: array per input trace and in the same order; a trial without spikes
+    #: has an empty array.  ``spikes.spike_times`` is these arrays
+    #: concatenated.  None only if the result was built without them.
+    spike_times_per_trial: list[np.ndarray] | None = None

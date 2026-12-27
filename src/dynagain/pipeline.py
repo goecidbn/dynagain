@@ -56,6 +56,8 @@ def compute_dynamic_gain(
 
     Returns:
         PipelineResult containing gain, STA, AC, and spike detection results.
+        ``spike_times_per_trial`` holds the spike times of each trial
+        separately; ``spikes.spike_times`` is their concatenation.
     """
     if verbose:
         logging.basicConfig(format="%(message)s")
@@ -132,6 +134,7 @@ def compute_dynamic_gain(
         sta=avg_sta,
         ac=avg_ac,
         spikes=combined_spikes,
+        spike_times_per_trial=all_spike_times,
     )
 
 
@@ -189,11 +192,9 @@ def compute_gain_with_bootstrap(
         verbose=verbose,
     )
 
-    # Get spike times for bootstrap
-    all_spike_times = []
-    for v in voltage_traces:
-        spikes = detect_spikes(v, dt, v_threshold=v_threshold, min_isi=min_isi)
-        all_spike_times.append(spikes.spike_times)
+    # The bootstrap resamples spikes within each trial, so it needs them per
+    # trial: reuse the ones detected for the reference gain.
+    all_spike_times = result.spike_times_per_trial
 
     # Bootstrap CI
     log.info("Computing bootstrap confidence intervals (%d rounds) …", n_rounds)

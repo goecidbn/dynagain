@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+
+- **Per-trial spike times** (`PipelineResult.spike_times_per_trial`): the
+  result of `pipeline.compute_dynamic_gain` and
+  `pipeline.compute_gain_with_bootstrap` now also holds the spike times of
+  each trial separately (one array per input trace, empty for a trial
+  without spikes). `spikes.spike_times` is still their concatenation, from
+  which the trials cannot be told apart.
+
+### Changed
+
+- **Bootstrap pipeline** (`pipeline.compute_gain_with_bootstrap`): spikes
+  are detected once per trace instead of twice. The bootstrap reuses the
+  per-trial spike times of the reference gain. Results are bit-identical.
+  The artefact warning of `spikes.detect_spikes` is issued once per
+  affected trace instead of twice.
+
 ## [0.2.0] - 2026-12-09
 
 First version published on PyPI (`pip install dynagain`).

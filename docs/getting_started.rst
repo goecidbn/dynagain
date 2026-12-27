@@ -44,6 +44,7 @@ Compute dynamic gain from voltage and current traces:
 
     # Access results
     print(f"Detected {result.spikes.n_spikes} spikes")
+    spike_times = result.spike_times_per_trial  # one array per trace (s)
     freq = result.gain.freq_points
     magnitude = result.gain.magnitude
 
