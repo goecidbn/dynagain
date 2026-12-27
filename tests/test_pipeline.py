@@ -3,8 +3,11 @@
 import numpy as np
 import pytest
 
+import dynagain.pipeline as pipeline
 from dynagain._types import PipelineResult
+from dynagain.bootstrap import bootstrap_sta_derived_gain
 from dynagain.pipeline import compute_dynamic_gain, compute_gain_with_bootstrap
+from dynagain.spikes import detect_spikes
 
 
 # ---------------------------------------------------------------------------
@@ -85,6 +88,25 @@ class TestComputeDynamicGain:
         assert result.bootstrap is None
         assert result.noise_floor is None
 
+    def test_spike_times_per_trial(self):
+        """Spike times are returned per trial, in the order of the traces."""
+        voltage_traces, current_traces, dt = _make_synthetic_traces(n_trials=2, duration=2.0)
+        # A trial without spikes keeps its (empty) place in the list.
+        voltage_traces.insert(1, np.full_like(voltage_traces[0], -0.080))
+        current_traces.insert(1, current_traces[0].copy())
+
+        result = compute_dynamic_gain(voltage_traces, current_traces, dt, range_s=0.1)
+
+        per_trial = result.spike_times_per_trial
+        assert len(per_trial) == 3
+        assert per_trial[0].size > 0
+        assert per_trial[1].size == 0
+        for v, spike_times in zip(voltage_traces, per_trial):
+            np.testing.assert_array_equal(spike_times, detect_spikes(v, dt).spike_times)
+        # The combined result is the concatenation, trial after trial.
+        np.testing.assert_array_equal(np.concatenate(per_trial), result.spikes.spike_times)
+        assert result.spikes.n_spikes == sum(len(st) for st in per_trial)
+
     def test_mismatched_trace_counts_raises(self):
         """Mismatched number of voltage and current traces raises ValueError."""
         voltage_traces, current_traces, dt = _make_synthetic_traces(n_trials=2)
@@ -150,3 +172,45 @@ class TestComputeGainWithBootstrap:
         assert result.noise_floor is not None
         assert result.noise_floor.is_noise_floor is True
         assert result.noise_floor.n_rounds == 3
+
+    def test_spikes_detected_once_per_trace(self, monkeypatch):
+        """The bootstrap reuses the spikes detected for the reference gain."""
+        voltage_traces, current_traces, dt = _make_synthetic_traces(
+            n_trials=3, duration=2.0, seed=123,
+        )
+        calls = []
+        real_detect_spikes = pipeline.detect_spikes
+
+        def counting_detect_spikes(voltage, *args, **kwargs):
+            calls.append(voltage)
+            return real_detect_spikes(voltage, *args, **kwargs)
+
+        monkeypatch.setattr(pipeline, "detect_spikes", counting_detect_spikes)
+        result = compute_gain_with_bootstrap(
+            voltage_traces, current_traces, dt, n_rounds=3, range_s=0.1, n_jobs=1,
+        )
+
+        assert len(calls) == len(voltage_traces)
+        assert len(result.spike_times_per_trial) == len(voltage_traces)
+
+    def test_bootstrap_matches_independently_detected_spikes(self):
+        """CI and noise floor equal those from spikes detected separately."""
+        voltage_traces, current_traces, dt = _make_synthetic_traces(
+            n_trials=2, duration=2.0, seed=123,
+        )
+        result = compute_gain_with_bootstrap(
+            voltage_traces, current_traces, dt, n_rounds=4, range_s=0.1, seed=5, n_jobs=1,
+        )
+
+        spike_times = [detect_spikes(v, dt).spike_times for v in voltage_traces]
+        for got, do_noise_floor, seed in (
+            (result.bootstrap, False, 5),
+            (result.noise_floor, True, 5 + 1_000_000),
+        ):
+            expected = bootstrap_sta_derived_gain(
+                spike_times, current_traces, dt, result.gain, result.sta, result.ac,
+                n_rounds=4, do_noise_floor=do_noise_floor, range_s=0.1, n_jobs=1, seed=seed,
+            )
+            np.testing.assert_array_equal(got.mag_lower, expected.mag_lower)
+            np.testing.assert_array_equal(got.mag_median, expected.mag_median)
+            np.testing.assert_array_equal(got.mag_upper, expected.mag_upper)
