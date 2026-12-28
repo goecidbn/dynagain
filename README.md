@@ -149,6 +149,17 @@ pytest
 - [ ] Add References in Introduction
 - [ ] Put all the analysis settings in a config file
 - [ ] Add an explicit unit handling
+- [ ] Fix: a single frequency bin without input power turns the whole gain
+  curve into NaN. Where the FFT of the autocorrelation is exactly 0, the raw
+  gain is a division by zero (NaN or inf), and `gain.gauss_filter` sums over
+  all bins, so every smoothed point becomes NaN. Not seen with noisy
+  (simulated) recordings, but it happens with noise-free synthetic input.
+    - [ ] `gauss_filter`: leave non-finite bins out, renormalise the weights
+      over the remaining bins and warn once; results without such bins must
+      stay bit-identical
+    - [ ] `tests/test_gain.py`: the `TestComputeGain` fixture has such a bin (at
+      500 Hz), so its tests currently run on an all-NaN gain; repair it
+    - [ ] Add a test with a single zero-power bin
 - [ ] Rethink analysis steps:
     - [ ] adaptive gaussian filtering
     - [ ] Spike Detection
